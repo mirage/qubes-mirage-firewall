@@ -18,8 +18,7 @@ end)
 type t = { table : Nat.t; mutable udp_dns : S.t; last_resort_port : int }
 
 let pick_port () =
-  let buf = Mirage_crypto_rng.generate 2 in
-  1024 + (String.get_uint16_be buf 0 mod (0xffff - 1024))
+  1024 + Randomconv.int ~bound:(0xffff - 1024) Mirage_crypto_rng.generate
 
 let create ~max_entries =
   let tcp_size = 7 * max_entries / 8 in
