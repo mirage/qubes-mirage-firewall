@@ -17,7 +17,8 @@ end)
 
 type t = { table : Nat.t; mutable udp_dns : S.t; last_resort_port : int }
 
-let pick_port () = 1024 + Random.int (0xffff - 1024)
+let pick_port () =
+  1024 + Randomconv.int ~bound:(0xffff - 1024) Mirage_crypto_rng.generate
 
 let create ~max_entries =
   let tcp_size = 7 * max_entries / 8 in
@@ -30,7 +31,7 @@ let pick_free_port t proto =
   let rec go retries =
     if retries = 0 then None
     else
-      let p = 1024 + Random.int (0xffff - 1024) in
+      let p = pick_port () in
       match proto with
       | `Udp when S.mem p t.udp_dns || p = t.last_resort_port -> go (retries - 1)
       | _ -> Some p
