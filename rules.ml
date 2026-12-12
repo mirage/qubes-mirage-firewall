@@ -20,6 +20,10 @@ module Classifier = struct
     | Some (Q.Range_inclusive (min, max)) -> min <= port && port <= max
 
   let matches_proto rule dns_servers packet =
+    let matches_dst_port port =
+      matches_port rule.Q.dstports port
+      && (rule.Q.specialtarget = None || port = dns_port)
+    in
     match (rule.Q.proto, rule.Q.specialtarget) with
     | None, None -> true
     | None, Some `dns
@@ -33,12 +37,14 @@ module Classifier = struct
     (* DNS rules can only match traffic headed to the specialtarget hosts, so any other destination
    isn't a match for DNS rules *)
     | None, Some `dns -> false
+    | Some `icmp, Some `dns -> false
+    | Some _, Some `dns
+      when not (List.mem packet.ipv4_header.Ipv4_packet.dst dns_servers) ->
+        false
     | Some rule_proto, _ -> (
         match (rule_proto, packet.transport_header) with
-        | `tcp, `TCP header ->
-            matches_port rule.Q.dstports header.Tcp.Tcp_packet.dst_port
-        | `udp, `UDP header ->
-            matches_port rule.Q.dstports header.Udp_packet.dst_port
+        | `tcp, `TCP header -> matches_dst_port header.Tcp.Tcp_packet.dst_port
+        | `udp, `UDP header -> matches_dst_port header.Udp_packet.dst_port
         | `icmp, `ICMP header -> (
             match rule.Q.icmp_type with
             | None -> true
