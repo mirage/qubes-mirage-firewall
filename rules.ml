@@ -68,11 +68,20 @@ module Classifier = struct
         dns_client name >|= function
         | Ok (_ttl, found_ips) ->
             if Ipaddr.V4.Set.mem ip found_ips then `Match rule else `No_match
-        | Error (`Msg m) ->
-            Log.warn (fun f ->
-                f "Ignoring rule %a, could not resolve" Q.pp_rule rule);
+        | Error (`Msg m) -> (
             Log.debug (fun f -> f "%s" m);
-            `No_match
+            (* Skipping an unresolved drop rule would let a later accept rule
+               allow the traffic it was meant to block. *)
+            match rule.Q.action with
+            | Q.Drop ->
+                Log.warn (fun f ->
+                    f "Could not resolve %a, dropping as if it matched"
+                      Q.pp_rule rule);
+                `Match rule
+            | Q.Accept ->
+                Log.warn (fun f ->
+                    f "Ignoring rule %a, could not resolve" Q.pp_rule rule);
+                `No_match)
         | Error _ ->
             assert
               false (* TODO: fix type of dns_client so that this case can go *))
