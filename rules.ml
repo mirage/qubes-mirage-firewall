@@ -69,11 +69,13 @@ module Classifier = struct
             (* Skipping an unresolved drop rule would let a later accept rule allow the traffic it was meant to block. *)
             match rule.Q.action with
             | Q.Drop ->
-                Log.warn (fun f -> f "Could not resolve %a, dropping the packet" Q.pp_rule rule);
+                Log.warn (fun f ->
+                    f "Could not resolve %a, dropping the packet" Q.pp_rule rule);
                 Log.debug (fun f -> f "%s" m);
                 `Match rule
             | Q.Accept ->
-                Log.warn (fun f -> f "Ignoring rule %a, could not resolve" Q.pp_rule rule);
+                Log.warn (fun f ->
+                    f "Ignoring rule %a, could not resolve" Q.pp_rule rule);
                 `No_match))
 end
 

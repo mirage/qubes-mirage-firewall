@@ -146,12 +146,11 @@ let target t buf =
       match uplink_iface t with
       | None ->
           Log.err (fun f ->
-             f
-               "We have a command line configuration %a but it's \
-                currently not connected to us (please check its netvm \
-                property)...%!"
-               Ipaddr.V4.pp t.config.netvm_ip);
-              None
+              f
+                "We have a command line configuration %a but it's currently \
+                 not connected to us (please check its netvm property)...%!"
+                Ipaddr.V4.pp t.config.netvm_ip);
+          None
       | Some uplink -> Some uplink)
 
 let add_client t = Client_eth.add_client t.clients
@@ -265,10 +264,10 @@ let apply_rules t (rules : ('a, 'b) Packet.t -> Packet.action Lwt.t) ~dst
   | `Accept, (`External _ | `NetVM) -> (
       match uplink_iface t with
       | Some uplink -> transmit_ipv4 packet uplink
-      | None -> (
-        Log.warn (fun f ->
-            f "No output interface for %a : drop" Nat_packet.pp packet);
-        Lwt.return_unit))
+      | None ->
+          Log.warn (fun f ->
+              f "No output interface for %a : drop" Nat_packet.pp packet);
+          Lwt.return_unit)
   | `Accept, `Firewall ->
       Log.warn (fun f ->
           f "Bad rule: firewall can't accept packets %a" Nat_packet.pp packet);
@@ -370,9 +369,9 @@ let client_handle_ipv4 get_ts cache ~iface ~router dns_client dns_servers packet
       Lwt.return_unit
   | Ok None -> Lwt.return_unit
   | Ok (Some (`IPv4 (_, `UDP (hdr, data))))
-      when iface#other_ip = router.config.netvm_ip
-      && My_nat.dns_port router.nat hdr.Udp_packet.dst_port ->
-        Lwt_mvar.put router.dns_responses (hdr, Cstruct.to_string data)
+    when iface#other_ip = router.config.netvm_ip
+         && My_nat.dns_port router.nat hdr.Udp_packet.dst_port ->
+      Lwt_mvar.put router.dns_responses (hdr, Cstruct.to_string data)
   | Ok (Some packet) ->
       let (`IPv4 (ip, _)) = packet in
       let src = ip.Ipv4_packet.src in
