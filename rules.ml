@@ -22,8 +22,8 @@ module Classifier = struct
   let matches_specialtarget rule dns_servers packet =
     match rule.Q.specialtarget with
     | None -> true
-    | Some `dns
-      when List.mem packet.ipv4_header.Ipv4_packet.dst dns_servers -> (
+    | Some `dns when List.mem packet.ipv4_header.Ipv4_packet.dst dns_servers
+      -> (
         (* specialtarget=dns applies only to the specialtarget destination IPs, and
          specialtarget=dns is also implicitly tcp/udp port 53 *)
         match packet.transport_header with
@@ -77,8 +77,10 @@ end
 let find_first_match dns_client dns_servers packet acc rule =
   match acc with
   | `No_match ->
-      if Classifier.matches_proto rule packet && Classifier.matches_specialtarget rule dns_servers packet then
-        Classifier.matches_dest dns_client rule packet
+      if
+        Classifier.matches_proto rule packet
+        && Classifier.matches_specialtarget rule dns_servers packet
+      then Classifier.matches_dest dns_client rule packet
       else Lwt.return `No_match
   | q -> Lwt.return q
 
