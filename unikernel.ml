@@ -109,7 +109,7 @@ let start () =
   let dns_servers = [ config.Dao.dns; config.Dao.dns2 ] in
   let net_listener =
     network
-      (Dns_client.getaddrinfo dns_client Dns.Rr_map.A)
+      (Dns_client.get_resource_record dns_client Dns.Rr_map.A)
       dns_mvar dns_servers qubesDB router
   in
 
