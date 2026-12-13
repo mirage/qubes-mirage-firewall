@@ -96,11 +96,12 @@ let start () =
   (* Set up client-side networking *)
   let* clients = Client_eth.create config in
 
+  let dns_mvar = Lwt_mvar.create_empty () in
+
   (* Set up routing between networks and hosts *)
-  let router = Dispatcher.create ~config ~clients ~nat ~uplink:None in
+  let router = Dispatcher.create ~config ~clients ~nat ~uplink:None ~dns_responses:dns_mvar in
 
   let send_dns_query = Dispatcher.send_dns_client_query router in
-  let dns_mvar = Lwt_mvar.create_empty () in
   let nameservers = (`Udp, [ (config.Dao.dns, 53); (config.Dao.dns2, 53) ]) in
   let dns_client =
     Dns_client.create ~nameservers (router, send_dns_query, dns_mvar)

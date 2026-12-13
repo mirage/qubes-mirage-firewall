@@ -110,9 +110,10 @@ type t = {
   clients : Client_eth.t;
   nat : My_nat.t;
   mutable uplink : uplink option;
+  dns_responses : (Udp_packet.t * string) Lwt_mvar.t;
 }
 
-let create ~config ~clients ~nat ~uplink =
+let create ~config ~clients ~nat ~uplink ~dns_responses =
   {
     uplink_connected = Lwt_condition.create ();
     uplink_disconnect = Lwt_condition.create ();
@@ -121,6 +122,7 @@ let create ~config ~clients ~nat ~uplink =
     clients;
     nat;
     uplink;
+    dns_responses;
   }
 
 let uplink_iface t : interface option =
@@ -367,6 +369,10 @@ let client_handle_ipv4 get_ts cache ~iface ~router dns_client dns_servers packet
           f "Ignored unknown IPv4 message: %a" Nat_packet.pp_error e);
       Lwt.return_unit
   | Ok None -> Lwt.return_unit
+  | Ok (Some (`IPv4 (_, `UDP (hdr, data))))
+      when iface#other_ip = router.config.netvm_ip
+      && My_nat.dns_port router.nat hdr.Udp_packet.dst_port ->
+        Lwt_mvar.put router.dns_responses (hdr, Cstruct.to_string data)
   | Ok (Some packet) ->
       let (`IPv4 (ip, _)) = packet in
       let src = ip.Ipv4_packet.src in
