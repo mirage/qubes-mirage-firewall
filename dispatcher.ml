@@ -123,6 +123,13 @@ let create ~config ~clients ~nat ~uplink =
     uplink;
   }
 
+let uplink_iface t : interface option =
+  match t.uplink with
+  | Some uplink -> Some uplink.interface
+  | None ->
+      Client_eth.lookup t.clients t.config.netvm_ip
+      |> Option.map (fun client -> (client :> interface))
+
 let update t ~config ~uplink =
   t.config <- config;
   t.uplink <- uplink;
@@ -134,19 +141,16 @@ let target t buf =
   | Some client_link -> Some (client_link :> interface)
   | None -> (
       (* if dest is not a client, transfer it to our uplink *)
-      match t.uplink with
-      | None -> (
-          match Client_eth.lookup t.clients t.config.netvm_ip with
-          | Some uplink -> Some (uplink :> interface)
-          | None ->
-              Log.err (fun f ->
-                  f
-                    "We have a command line configuration %a but it's \
-                     currently not connected to us (please check its netvm \
-                     property)...%!"
-                    Ipaddr.V4.pp t.config.netvm_ip);
-              None)
-      | Some uplink -> Some uplink.interface)
+      match uplink_iface t with
+      | None ->
+          Log.err (fun f ->
+             f
+               "We have a command line configuration %a but it's \
+                currently not connected to us (please check its netvm \
+                property)...%!"
+               Ipaddr.V4.pp t.config.netvm_ip);
+              None
+      | Some uplink -> Some uplink)
 
 let add_client t = Client_eth.add_client t.clients
 let remove_client t = Client_eth.remove_client t.clients
@@ -257,15 +261,12 @@ let apply_rules t (rules : ('a, 'b) Packet.t -> Packet.action Lwt.t) ~dst
   match (action, dst) with
   | `Accept, `Client client_link -> transmit_ipv4 packet client_link
   | `Accept, (`External _ | `NetVM) -> (
-      match t.uplink with
-      | Some uplink -> transmit_ipv4 packet uplink.interface
+      match uplink_iface t with
+      | Some uplink -> transmit_ipv4 packet uplink
       | None -> (
-          match Client_eth.lookup t.clients t.config.netvm_ip with
-          | Some iface -> transmit_ipv4 packet iface
-          | None ->
-              Log.warn (fun f ->
-                  f "No output interface for %a : drop" Nat_packet.pp packet);
-              Lwt.return_unit))
+        Log.warn (fun f ->
+            f "No output interface for %a : drop" Nat_packet.pp packet);
+        Lwt.return_unit))
   | `Accept, `Firewall ->
       Log.warn (fun f ->
           f "Bad rule: firewall can't accept packets %a" Nat_packet.pp packet);
@@ -522,26 +523,25 @@ let wait_clients get_ts dns_client dns_servers qubesDB router =
   go (Dao.VifMap.to_seq new_set)
 
 let send_dns_client_query t ~src_port ~dst ~dst_port buf =
-  match t.uplink with
+  match uplink_iface t with
   | None ->
       Log.err (fun f -> f "No uplink interface");
       Lwt.return (Error (`Msg "failure"))
   | Some uplink ->
-      Lwt.catch
-        (fun () ->
-          U.write ~src_port ~dst ~dst_port uplink.udp (Cstruct.of_string buf)
-          >|= function
-          | Error s ->
-              Log.err (fun f -> f "error sending udp packet: %a" U.pp_error s);
-              Error (`Msg "failure")
-          | Ok () -> Ok ())
-        (fun ex ->
-          Log.err (fun f ->
-              f
-                "uncaught exception trying to send DNS request to uplink: \
-                 @[%s@]"
-                (Printexc.to_string ex));
-          Lwt.return (Error (`Msg "DNS request not sent")))
+      let ip =
+        {
+          Ipv4_packet.src = t.config.our_ip;
+          dst;
+          id = 0;
+          off = 0x4000;
+          ttl = 64;
+          proto = Ipv4_packet.Marshal.protocol_to_int `UDP;
+          options = Cstruct.empty;
+        }
+      in
+      let udp = { Udp_packet.src_port; dst_port } in
+      transmit_ipv4 (`IPv4 (ip, `UDP (udp, Cstruct.of_string buf))) uplink
+      >|= fun () -> Ok ()
 
 (** Wait for packet from our uplink (we must have an uplink here...). *)
 let rec uplink_listen get_ts dns_responses router =
