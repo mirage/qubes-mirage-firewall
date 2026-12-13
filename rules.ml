@@ -64,6 +64,7 @@ module Classifier = struct
             if Ipaddr.V4.Set.mem ip found_ips then `Match rule else `No_match
         | Error (`No_domain _ | `No_data _) ->
             (* No IPv4 address behind this name: nothing to match *)
+            `No_match
         | Error (`Msg m) -> (
             (* Skipping an unresolved drop rule would let a later accept rule allow the traffic it was meant to block. *)
             match rule.Q.action with
