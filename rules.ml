@@ -19,11 +19,11 @@ module Classifier = struct
     | None -> true
     | Some (Q.Range_inclusive (min, max)) -> min <= port && port <= max
 
-  let matches_proto rule dns_servers packet =
-    match (rule.Q.proto, rule.Q.specialtarget) with
-    | None, None -> true
-    | None, Some `dns
-      when List.mem packet.ipv4_header.Ipv4_packet.dst dns_servers -> (
+  let matches_specialtarget rule dns_servers packet =
+    match rule.Q.specialtarget with
+    | None -> true
+    | Some `dns when List.mem packet.ipv4_header.Ipv4_packet.dst dns_servers
+      -> (
         (* specialtarget=dns applies only to the specialtarget destination IPs, and
          specialtarget=dns is also implicitly tcp/udp port 53 *)
         match packet.transport_header with
@@ -32,21 +32,23 @@ module Classifier = struct
         | _ -> false)
     (* DNS rules can only match traffic headed to the specialtarget hosts, so any other destination
    isn't a match for DNS rules *)
-    | None, Some `dns -> false
-    | Some rule_proto, _ -> (
-        match (rule_proto, packet.transport_header) with
-        | `tcp, `TCP header ->
-            matches_port rule.Q.dstports header.Tcp.Tcp_packet.dst_port
-        | `udp, `UDP header ->
-            matches_port rule.Q.dstports header.Udp_packet.dst_port
-        | `icmp, `ICMP header -> (
-            match rule.Q.icmp_type with
-            | None -> true
-            | Some rule_icmp_type ->
-                0
-                = compare rule_icmp_type
-                  @@ Icmpv4_wire.ty_to_int header.Icmpv4_packet.ty)
-        | _, _ -> false)
+    | Some `dns -> false
+
+  let matches_proto rule packet =
+    match (rule.Q.proto, packet.transport_header) with
+    | None, _ -> true
+    | Some `tcp, `TCP header ->
+        matches_port rule.Q.dstports header.Tcp.Tcp_packet.dst_port
+    | Some `udp, `UDP header ->
+        matches_port rule.Q.dstports header.Udp_packet.dst_port
+    | Some `icmp, `ICMP header -> (
+        match rule.Q.icmp_type with
+        | None -> true
+        | Some rule_icmp_type ->
+            0
+            = compare rule_icmp_type
+              @@ Icmpv4_wire.ty_to_int header.Icmpv4_packet.ty)
+    | Some _, _ -> false
 
   let matches_dest dns_client rule packet =
     let ip = packet.ipv4_header.Ipv4_packet.dst in
@@ -75,8 +77,10 @@ end
 let find_first_match dns_client dns_servers packet acc rule =
   match acc with
   | `No_match ->
-      if Classifier.matches_proto rule dns_servers packet then
-        Classifier.matches_dest dns_client rule packet
+      if
+        Classifier.matches_proto rule packet
+        && Classifier.matches_specialtarget rule dns_servers packet
+      then Classifier.matches_dest dns_client rule packet
       else Lwt.return `No_match
   | q -> Lwt.return q
 
