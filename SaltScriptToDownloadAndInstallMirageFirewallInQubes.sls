@@ -75,7 +75,7 @@ create-sys-mirage-fw:
       - kernelopts:
       - include-in-backups: False
       - memory: 32
-      - maxmem: 32
+      - maxmem: 0
       - netvm: sys-net
       - provides-network: True
       - vcpus: 1
