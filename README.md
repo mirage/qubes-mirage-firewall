@@ -74,7 +74,7 @@ qvm-create \
   --property kernel=mirage-firewall \
   --property kernelopts='' \
   --property memory=32 \
-  --property maxmem=32 \
+  --property maxmem=0 \
   --property netvm=sys-net \
   --property provides_network=True \
   --property vcpus=1 \
